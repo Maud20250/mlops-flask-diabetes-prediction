@@ -1,0 +1,54 @@
+
+trigger:
+  - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  pythonVersion: '3.11'
+
+stages:
+  - stage: BuildAndTest
+    displayName: 'Build and Test'
+    jobs:
+      - job: PythonTests
+        displayName: 'Run Python Tests'
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '$(pythonVersion)'
+            displayName: 'Set up Python'
+
+          - script: |
+              python -m venv venv
+              source venv/bin/activate
+              python -m pip install --upgrade pip
+              pip install -r requirements.txt
+            displayName: 'Install dependencies'
+
+          - script: |
+              source venv/bin/activate
+              flake8 app.py test_app.py --count --select=E9,F63,F7,F82 --show-source --statistics
+            displayName: 'Run code linting'
+
+          - script: |
+              source venv/bin/activate
+              python -m pytest test_app.py -v
+            displayName: 'Run unit tests'
+
+  - stage: Deploy
+    displayName: 'Deploy to Azure App Service'
+    dependsOn: BuildAndTest
+    condition: succeeded()
+    jobs:
+      - job: DeployWebApp
+        displayName: 'Deploy Flask Application'
+        steps:
+          - task: AzureWebApp@1
+            inputs:
+              azureSubscription: 'Azure-ARM-Service-Connection'
+              appType: 'webAppLinux'
+              appName: 'YOUR-AZURE-APP-NAME'
+              package: '$(System.DefaultWorkingDirectory)'
+            displayName: 'Deploy to Azure App Service'
